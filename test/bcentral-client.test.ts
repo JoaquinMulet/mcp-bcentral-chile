@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parsearRespuesta, ErrorDidactico } from "../src/client/bcentral-client.js";
+import {
+  parsearRespuesta, ErrorDidactico, getBcentral
+} from "../src/client/bcentral-client.js";
 
 test("parseo de la respuesta BDE: Series/Obs con /OBS y FECHA dd-mm-aaaa", () => {
   const json = JSON.stringify({
@@ -45,4 +47,36 @@ test("errores de la BDE: Errores[] se convierten en mensaje didáctico", () => {
 test("respuesta no JSON: error didáctico", () => {
   assert.throws(() => parsearRespuesta("<html>Error Page</html>"), /clave puede estar mal/);
   assert.throws(() => parsearRespuesta("garbage"), /no es JSON/);
+});
+
+test("caché: consultas en distintos idiomas no deben compartir respuesta", async () => {
+  const originalFetch = globalThis.fetch;
+  const llamadas: string[] = [];
+
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    llamadas.push(url.searchParams.get("lang") ?? "");
+
+    return new Response(
+      JSON.stringify({ lang: url.searchParams.get("lang") }),
+      { status: 200 },
+    );
+  };
+
+  try {
+    const env = { BCENTRAL_API_KEY: "test-key" };
+    const params = {
+      timeseries: "CACHE_LANG_REGRESSION",
+      formato: "json",
+    };
+
+    const es = await getBcentral(env, { ...params, lang: "es" }, 60);
+    const en = await getBcentral(env, { ...params, lang: "en" }, 60);
+
+    assert.equal(llamadas.length, 2);
+    assert.notEqual(es, en);
+    assert.deepEqual(llamadas, ["es", "en"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

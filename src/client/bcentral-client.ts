@@ -54,10 +54,10 @@ function apiKey(env: BcentralEnv): string {
   if (!k) {
     throw new ErrorDidactico(
       "El servidor no tiene configurada la clave privada del API del Banco Central (BCENTRAL_API_KEY). " +
-        "Paso a paso: (1) regístrate con usuario y contraseña en https://si3.bcentral.cl/Siete/es/Siete/API (sección Registrarse); " +
-        "(2) inicia sesión — las credenciales del API se activan al entrar; " +
-        "(3) dentro del portal, copia tu CLAVE PRIVADA (la cadena alfanumérica de tu perfil/API — no es tu contraseña) y " +
-        "cárgala en el Worker con: wrangler secret put BCENTRAL_API_KEY",
+      "Paso a paso: (1) regístrate con usuario y contraseña en https://si3.bcentral.cl/Siete/es/Siete/API (sección Registrarse); " +
+      "(2) inicia sesión — las credenciales del API se activan al entrar; " +
+      "(3) dentro del portal, copia tu CLAVE PRIVADA (la cadena alfanumérica de tu perfil/API — no es tu contraseña) y " +
+      "cárgala en el Worker con: wrangler secret put BCENTRAL_API_KEY",
     );
   }
   return k;
@@ -67,7 +67,7 @@ function apiKey(env: BcentralEnv): string {
 class RateLimiter {
   private ultimo = new Map<string, number>();
   private inflight = 0;
-  constructor(private minMs: number, private maxInflight = 4) {}
+  constructor(private minMs: number, private maxInflight = 4) { }
 
   async esperar(host: string): Promise<void> {
     while (this.inflight >= this.maxInflight) {
@@ -109,7 +109,13 @@ export async function getBcentral(
   url.searchParams.set("lang", params.lang ?? "es");
 
   const ttl = ttlS ?? c.cacheTtlS;
-  const cacheKey = url.searchParams.get("timeseries") + "|" + url.searchParams.get("first") + "|" + url.searchParams.get("last") + "|" + url.searchParams.get("function");
+  const cacheKey = [
+    url.searchParams.get("timeseries"),
+    url.searchParams.get("first"),
+    url.searchParams.get("last"),
+    url.searchParams.get("function"),
+    url.searchParams.get("lang"),
+  ].join("|");
   const mem = cacheMem.get(cacheKey);
   if (mem && mem.t + ttl * 1000 > Date.now()) return mem.v;
   if (env.BCENTRAL_KV) {
@@ -138,7 +144,7 @@ export async function getBcentral(
     }
     if (ttl > 0) {
       cacheMem.set(cacheKey, { v: texto, t: Date.now() });
-      if (env.BCENTRAL_KV) env.BCENTRAL_KV.put("bcentral:" + cacheKey, texto, { expirationTtl: ttl }).catch(() => {});
+      if (env.BCENTRAL_KV) env.BCENTRAL_KV.put("bcentral:" + cacheKey, texto, { expirationTtl: ttl }).catch(() => { });
     }
     return texto;
   } finally {
@@ -188,7 +194,7 @@ export function parsearRespuesta(texto: string): SerieNormalizada[] {
     if (/Error Page|unexpected error/i.test(texto)) {
       throw new ErrorDidactico(
         "El Banco Central devolvió una página de error: la clave puede estar mal o la consulta es inválida. " +
-          "Verifica la clave (wrangler secret put BCENTRAL_API_KEY) y que los códigos de serie existan.",
+        "Verifica la clave (wrangler secret put BCENTRAL_API_KEY) y que los códigos de serie existan.",
       );
     }
     throw new ErrorDidactico("El Banco Central devolvió una respuesta que no es JSON. Intenta de nuevo.");
